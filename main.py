@@ -3,7 +3,7 @@ from fastmcp import FastMCP
 import aiosqlite
 import os
 import tempfile
-from datetime import date
+from datetime import date as Date
 
 
 # --------------------------------
@@ -21,7 +21,6 @@ DB_PATH = os.path.join(TEMP_DIR, "expenses.db")
 # --------------------------------
 
 async def init_db():
-
     async with aiosqlite.connect(DB_PATH) as conn:
 
         await conn.execute("""
@@ -43,15 +42,11 @@ async def init_db():
 # --------------------------------
 
 def validate_dates(start_date, end_date):
-
     try:
-        start = date.fromisoformat(start_date)
-        end = date.fromisoformat(end_date)
+        start = Date.fromisoformat(start_date)
+        end = Date.fromisoformat(end_date)
 
-        if start > end:
-            return False
-
-        return True
+        return start <= end
 
     except (ValueError, TypeError):
         return False
@@ -72,25 +67,25 @@ async def add_expense(
     """Add a new expense to the database."""
 
     try:
-
-        # Ensure database and table exist
         await init_db()
 
-        # Validate input
+        # Validate required fields
         if not date or not category:
             return {
                 "status": "error",
                 "message": "Date and category are required."
             }
 
+        # Validate date format
         try:
-            date.fromisoformat(date)
-        except ValueError:
+            Date.fromisoformat(date)
+        except (ValueError, TypeError):
             return {
                 "status": "error",
                 "message": "Invalid date. Use YYYY-MM-DD format."
             }
 
+        # Validate amount
         if amount <= 0:
             return {
                 "status": "error",
@@ -126,7 +121,6 @@ async def add_expense(
         }
 
     except Exception as e:
-
         return {
             "status": "error",
             "message": f"Database error: {str(e)}"
@@ -145,13 +139,15 @@ async def list_expenses(
     """List all expenses within a given date range."""
 
     try:
-
         await init_db()
 
         if not validate_dates(start_date, end_date):
             return {
                 "status": "error",
-                "message": "Invalid date range. Use YYYY-MM-DD and ensure start_date is not after end_date."
+                "message": (
+                    "Invalid date range. Use YYYY-MM-DD "
+                    "and ensure start_date is not after end_date."
+                )
             }
 
         async with aiosqlite.connect(DB_PATH) as conn:
@@ -179,7 +175,6 @@ async def list_expenses(
         }
 
     except Exception as e:
-
         return {
             "status": "error",
             "message": f"Database error: {str(e)}"
@@ -199,18 +194,20 @@ async def summarize(
     """Summarize expenses within a date range, optionally filtered by category."""
 
     try:
-
         await init_db()
 
         if not validate_dates(start_date, end_date):
             return {
                 "status": "error",
-                "message": "Invalid date range. Use YYYY-MM-DD and ensure start_date is not after end_date."
+                "message": (
+                    "Invalid date range. Use YYYY-MM-DD "
+                    "and ensure start_date is not after end_date."
+                )
             }
 
         async with aiosqlite.connect(DB_PATH) as conn:
 
-            # Build query based on optional category
+            # Overall summary
             query = """
                 SELECT
                     COUNT(*) AS total_transactions,
@@ -245,7 +242,10 @@ async def summarize(
                 category_query += " AND category = ?"
                 category_params.append(category)
 
-            category_query += " GROUP BY category ORDER BY total_amount DESC"
+            category_query += """
+                GROUP BY category
+                ORDER BY total_amount DESC
+            """
 
             cursor = await conn.execute(
                 category_query,
@@ -276,7 +276,6 @@ async def summarize(
         }
 
     except Exception as e:
-
         return {
             "status": "error",
             "message": f"Database error: {str(e)}"
@@ -288,7 +287,6 @@ async def summarize(
 # --------------------------------
 
 if __name__ == "__main__":
-
     mcp.run(
         transport="http",
         host="0.0.0.0",
